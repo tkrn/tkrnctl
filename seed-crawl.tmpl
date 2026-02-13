@@ -1,6 +1,6 @@
 {
   "jobType": "seed-crawl",
-  "name": "###SEEDURL###",
+  "name": "###SEEDDOMAIN###",
   "description": null,
   "scale": 1,
   "profileid": "",
@@ -9,17 +9,21 @@
   "crawlTimeout": 0,
   "maxCrawlSize": 0,
   "tags": [
-    "batch 3"
+    "group5"
   ],
   "autoAddCollections": [],
   "config": {
     "seeds": [
       {
-        "url": "http://###SEEDURL###",
+        "url": "http://###SEEDDOMAIN###",
         "scopeType": "domain",
         "include": [],
         "extraHops": 1,
         "depth": 35
+      },
+      {
+        "url": "###SEEDURL###",
+        "scopeType": "page"
       }
     ],
     "scopeType": "domain",
@@ -30,7 +34,49 @@
     "pageExtraDelay": 5,
     "limit": null,
     "lang": "en",
-    "exclude": [],
+    "exclude": [
+      "action=edit",
+      "Talk:",
+      "Special:",
+      "diff=",
+      "oldid=",
+      "action=history",
+      "action=info",
+      "User_talk:",
+      "undo=",
+      "mobileaction=",
+      "stableid=",
+      "redirect=no",
+      "C=S;O=A",
+      "C=N;O=A",
+      "C=M;O=A",
+      "C=D;O=A",
+      "C=S;O=D",
+      "C=N;O=D",
+      "C=M;O=D",
+      "C=D;O=D",
+      "mode=login",
+      "mode=register",
+      "mode=viewprofile",
+      "action=addevent",
+      "action=dayview",
+      "action=weekview",
+      "action=register",
+      "perpage=",
+      "action=addsubscription",
+      "action=newpost",
+      "my_post_key=",
+      "action=lastpost",
+      "action=referral",
+      "sortby=",
+      "action=nextnewest",
+      "action=nextoldest",
+      "search.php",
+      "newreply.php",
+      "sendthread.php",
+      "polls.php",
+      "action=whoposted"
+    ],
     "behaviors": "autoscroll,autoplay,autofetch,siteSpecific"
   },
   "crawlFilenameTemplate": "###SEEDURL###_@ts.wacz"

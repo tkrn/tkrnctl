@@ -6,7 +6,7 @@ from termcolor import colored, cprint
 from dotenv import load_dotenv
 from functools import reduce
 
-version = '1.0.0'
+version = '1.0.1'
 
 # defaults
 json_header =  {'Content-Type':'application/json'}
@@ -14,14 +14,14 @@ login_header = {'Content-Type':'application/x-www-form-urlencoded'}
 btrix_default_protocol = 'http'
 btrix_default_hostname = 'localhost'
 btrix_default_port = '30870'
-template_default_replace_txt = '###SEEDURL###'
+template_replace_domain_txt = '###SEEDDOMAIN###'
 template_default_file = 'seed-crawl.tmpl'
 
 # runtime variables
 access_token, tmp_dir = None, None
 btrix_protocol, btrix_hostname, btrix_port = None, None, None
 btrix_username, btrix_password, btrix_org_uuid = None, None, None
-template_replace_txt, template_file, override_duplicates = None, None, None
+template_replace_domain_txt, template_file, override_duplicates = None, None, None
 json_workflow_data = None
 current_workflows = list()
 
@@ -116,12 +116,6 @@ def evaluate_environment():
         else:
             btrix_org_uuid = args.in_org_uuid
 
-        global template_replace_txt
-        if os.getenv('template_replace_txt') != None:
-            template_replace_txt = os.getenv('template_replace_txt')
-        else:
-            template_replace_txt = template_default_replace_txt 
-
         global template_file
         if args.in_template_file.name == '<stdin>':
             if os.getenv('template_default_file') != None:
@@ -134,10 +128,11 @@ def evaluate_environment():
     else:
         print('Either the file is missing or not readable')
 
-def write_post_json_file(destination, source, search, replace):
+def write_post_json_file(destination, source, fqdn):
     with open(source, 'r') as file:
         data = file.read()
-        data = data.replace(search, replace)
+        data = data.replace('###SEEDDOMAIN###', clean_url(fqdn))
+        data = data.replace('###SEEDURL###', fqdn)
     with open(destination, 'w') as file:
         file.write(data)
 
@@ -224,7 +219,6 @@ def print_header():
     cprint("  Browstrix Password   : {}".format(obscure_password(btrix_password)), 'white')
     cprint("  Browstrix Org UUID   : {}".format(btrix_org_uuid), 'white')
     cprint("  Template File        : {}".format(template_file), 'white')
-    cprint("  Template Replace Str : {}\n".format(template_replace_txt), 'white')
 
 # once the workflow is determined, lets do the work
 match mode:
@@ -240,7 +234,7 @@ match mode:
                 api_post_file = random_tmp_json_filepath()
                 verbose and cprint("API JSON Filepath: {}".format(api_post_file), 'grey')
                 if api_post_file != None:    
-                    write_post_json_file(api_post_file,template_file,template_replace_txt,cleaned_url)
+                    write_post_json_file(api_post_file,template_file,args.in_fqdn)
                     response = brix_workflow_post(api_post_file)
                     if response == 200:
                         cprint("Success creating workflow: {}".format(cleaned_url), 'green')
@@ -263,7 +257,7 @@ match mode:
                             api_post_file = random_tmp_json_filepath()
                             verbose and cprint("API JSON Filepath: {}".format(api_post_file), 'grey')
                             if api_post_file != None:    
-                                write_post_json_file(api_post_file,template_file,template_replace_txt,cleaned_url)
+                                write_post_json_file(api_post_file,template_file,line)
                                 response = brix_workflow_post(api_post_file)
                                 if response == 200:
                                     cprint("Success creating workflow: {}".format(cleaned_url), 'green')
