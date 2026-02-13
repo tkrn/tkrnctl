@@ -1,23 +1,27 @@
 {
   "jobType": "seed-crawl",
-  "name": "###SEEDURL###",
+  "name": "###SEEDDOMAIN###",
   "description": null,
   "scale": 1,
   "runNow": false,
   "crawlTimeout": 0,
   "maxCrawlSize": 0,
   "tags": [
-    "2025-03-21",
+    "group5",
     "wiki"
   ],
   "config": {
     "seeds": [
       {
-        "url": "http://###SEEDURL###",
+        "url": "http://###SEEDDOMAIN###",
         "scopeType": "domain",
         "include": [],
         "extraHops": 1,
         "depth": 35
+      },
+      {
+        "url": "###SEEDURL###",
+        "scopeType": "page"
       }
     ],
     "scopeType": "domain",
