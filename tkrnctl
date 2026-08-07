@@ -162,7 +162,11 @@ def clean_url(uri):
 def btrix_authenticate():
     btrix_login_url = "{}://{}:{}/api/auth/jwt/login".format(btrix_protocol, btrix_hostname, btrix_port)
     login_json = {'username': btrix_username, 'password': btrix_password}
-    response = requests.post(btrix_login_url, data=login_json, headers=login_header)
+    try:
+        response = requests.post(btrix_login_url, data=login_json, headers=login_header)
+    except requests.exceptions.RequestException:
+        cprint("Warning: Unable to connect to Browsertrix Cloud. Please check the server address and try again.", 'yellow')
+        return
     if response.status_code == 200:
         if response.json()['access_token']:
             global access_token
