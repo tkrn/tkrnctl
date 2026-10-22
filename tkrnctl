@@ -6,7 +6,7 @@ from termcolor import colored, cprint
 from dotenv import load_dotenv
 from functools import reduce
 
-version = '1.0.1'
+version = '1.0.2'
 
 # defaults
 json_header =  {'Content-Type':'application/json'}
@@ -14,14 +14,15 @@ login_header = {'Content-Type':'application/x-www-form-urlencoded'}
 btrix_default_protocol = 'http'
 btrix_default_hostname = 'localhost'
 btrix_default_port = '30870'
-template_replace_domain_txt = '###SEEDDOMAIN###'
+template_replace_seed_domain_txt = '###SEEDDOMAIN###'
+template_replace_seed_url_txt = '###SEEDURL###'
 template_default_file = 'seed-crawl.tmpl'
 
 # runtime variables
 access_token, tmp_dir = None, None
 btrix_protocol, btrix_hostname, btrix_port = None, None, None
 btrix_username, btrix_password, btrix_org_uuid = None, None, None
-template_replace_domain_txt, template_file, override_duplicates = None, None, None
+template_replace_seed_domain_txt, template_replace_seed_url_txt, template_file, override_duplicates = None, None, None, None
 json_workflow_data = None
 current_workflows = list()
 
@@ -30,7 +31,7 @@ parser = argparse.ArgumentParser(prog="tkrnctl", add_help=False,
     description="tkrn's archive control tool - " + version,
     epilog="For more information please goto: https://github.com/tkrn/tkrnctl")
 parser.add_argument("-v", help="increase output verbosity", action="store_true", dest="verbose")
-parser.add_argument("-c", help="create single Browsertrix Cloud workflow", action="store", dest="in_fqdn")
+parser.add_argument("-c", help="create single Browsertrix Cloud workflow (default)", action="store", dest="in_fqdn")
 parser.add_argument("-b", help="create bulk Browsertrix Cloud workflows from file", action="store", 
     nargs="?", type=argparse.FileType("r"), default=sys.stdin, dest="in_bulk_filename")
 parser.add_argument("-i", help="override duplicate workflow match", action="store_true", dest="override_duplicates")
@@ -43,7 +44,10 @@ parser.add_argument("-t", help="Browsertrix Cloud workflow JSON template to post
     nargs="?", type=argparse.FileType("r"), default=sys.stdin, dest="in_template_file")
 parser.add_argument("-e", help="tkrnctl environmental file for stored secrets", action="store",
     nargs="?", type=argparse.FileType("r"), default=sys.stdin, dest="in_envfilename")
-args = parser.parse_args()
+input_args = sys.argv[1:]
+if len(input_args) == 1 and not input_args[0].startswith("-"):
+    input_args.insert(0, "-c")
+args = parser.parse_args(input_args)
 
 # handle verbose mode
 if args.verbose:
@@ -131,8 +135,8 @@ def evaluate_environment():
 def write_post_json_file(destination, source, fqdn):
     with open(source, 'r') as file:
         data = file.read()
-        data = data.replace('###SEEDDOMAIN###', clean_url(fqdn))
-        data = data.replace('###SEEDURL###', fqdn)
+        data = data.replace(template_replace_seed_domain_txt, clean_url(fqdn))
+        data = data.replace(template_replace_seed_url_txt, fqdn)
     with open(destination, 'w') as file:
         file.write(data)
 

@@ -39,10 +39,5 @@ BTRIX_PASS=""
 BTRIX_ORG=""
 ```
 
-Lastly, specificy where you're warcs/wacz are located. The script will loop through the prefix of crawls to determine a list of crawled workflows/jobs.
-```shell
-WARCS_PATH=/dpool/arc/pywb/webarchive/collections/stacks/archive/
-```
-
 ### Notice
 This script was designed for internal use and use cases. It may not fit what you need to do but I'm always open to suggestions. This helps fill a gap in tool set for how I crawl for tkrn's archive. Lastly, this was developed against self-hosted solution and not Browsertrix Hosted although it should work in theory it hasn't been tested.

@@ -1,15 +1,17 @@
 {
-  "jobType": "seed-crawl",
+  "jobType": "custom",
   "name": "###SEEDDOMAIN###",
   "description": null,
-  "scale": 1,
-  "runNow": false,
+  "browserWindows": 2,
+  "profileid": "",
+  "schedule": "",
   "crawlTimeout": 0,
   "maxCrawlSize": 0,
   "tags": [
-    "group5",
-    "wiki"
+    "2026-10-21"
   ],
+  "autoAddCollections": [],
+  "dedupeCollId": "",
   "config": {
     "seeds": [
       {
@@ -17,7 +19,7 @@
         "scopeType": "domain",
         "include": [],
         "extraHops": 1,
-        "depth": 35
+        "depth": null 
       },
       {
         "url": "###SEEDURL###",
@@ -27,9 +29,11 @@
     "scopeType": "domain",
     "useSitemap": true,
     "failOnFailedSeed": false,
-    "behaviorTimeout": 300,
-    "pageLoadTimeout": 900,
-    "pageExtraDelay": 5,
+    "behaviorTimeout": null,
+    "pageLoadTimeout": null,
+    "pageExtraDelay": null,
+    "postLoadDelay": null,
+    "userAgent": null,
     "limit": null,
     "lang": "en",
     "exclude": [
@@ -54,7 +58,18 @@
       "C=M;O=D",
       "C=D;O=D"
     ],
-    "behaviors": "autoscroll,autoplay,autofetch,siteSpecific"
+    "behaviors": "autoscroll,autoplay,autofetch,siteSpecific,autoclick",
+    "selectLinks": [
+      "a[href]->href"
+    ],
+    "customBehaviors": [],
+    "clickSelector": "a",
+    "failOnContentCheck": false,
+    "alwaysAddBehaviorLinks": true
   },
-  "crawlFilenameTemplate": "###SEEDURL###_@ts.wacz"
+  "crawlerChannel": "default",
+  "proxyId": null,
+  "runNow": false,
+  "crawlFilenameTemplate": "###SEEDDOMAIN###_@ts.wacz",
+  "combineWARC": true
 }
