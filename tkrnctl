@@ -22,7 +22,7 @@ template_default_file = 'seed-crawl.tmpl'
 access_token, tmp_dir = None, None
 btrix_protocol, btrix_hostname, btrix_port = None, None, None
 btrix_username, btrix_password, btrix_org_uuid = None, None, None
-template_replace_seed_domain_txt, template_replace_seed_url_txt, template_file, override_duplicates = None, None, None, None
+template_file, override_duplicates = None, None
 json_workflow_data = None
 current_workflows = list()
 
