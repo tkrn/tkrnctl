@@ -5,6 +5,25 @@ In summary this is a bash command line tool to help assist posting workflows to 
 
 ![tkrnctl animation](https://github.com/tkrn/tkrnctl/blob/main/.github/tkrnctl-animation.gif?raw=true)
 
+## Download crawl configs
+
+Download every crawl config in the configured organization as a JSON file named
+after its `name` field:
+
+```shell
+./tkrnctl --download-crawlconfigs ./crawlconfigs
+```
+
+The destination directory is created if it does not already exist.
+
+## Release notes
+
+Print the release notes embedded in `tkrnctl`:
+
+```shell
+./tkrnctl --release-notes
+```
+
 ## tkrnctl.env
 
 There are variables that need to be defined before using the script. BTRIX_USER and BTRIX_PASS are the credentials you use to log into Browsertrix Cloud. Additionally, you need the internal ID for the organization to submit the workflows to. That ID can be found here:

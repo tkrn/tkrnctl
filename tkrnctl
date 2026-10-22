@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 
 # standard stuff
-import argparse, requests, sys, json, os, tempfile, random, string, shutil, uuid, pathlib
+import argparse, requests, sys, json, os, tempfile, random, string, shutil, pathlib
 from termcolor import colored, cprint
 from dotenv import load_dotenv
 from functools import reduce
+from urllib.parse import quote
 
-version = '1.0.2'
+version = '1.0.3'
 
 # defaults
 json_header =  {'Content-Type':'application/json'}
@@ -17,14 +18,24 @@ btrix_default_port = '30870'
 template_replace_seed_domain_txt = '###SEEDDOMAIN###'
 template_replace_seed_url_txt = '###SEEDURL###'
 template_default_file = 'seed-crawl.tmpl'
+release_notes = {
+    '1.0.3': [
+        '+ Improved verbose output readability (-v).',
+        '+ Named temporary JSON files after the cleaned FQDN.',
+        '+ Added -d parameter to download all crawl configs to a specified directory.',
+        '+ Added error handling for bulk creation.',
+        '* Resolved -b bulk creation issue with stdin input.',
+    ],
+    '1.0.2': [
+        '* Fixed .tmpl files for wrong variable for WARC file name.',
+    ]
+}
 
 # runtime variables
 access_token, tmp_dir = None, None
 btrix_protocol, btrix_hostname, btrix_port = None, None, None
 btrix_username, btrix_password, btrix_org_uuid = None, None, None
 template_file, override_duplicates = None, None
-json_workflow_data = None
-current_workflows = list()
 
 # dealing with the input/output of the program
 parser = argparse.ArgumentParser(prog="tkrnctl", add_help=False,
@@ -35,7 +46,8 @@ parser.add_argument("-c", help="create single Browsertrix Cloud workflow (defaul
 parser.add_argument("-b", help="create bulk Browsertrix Cloud workflows from file", action="store", 
     nargs="?", type=argparse.FileType("r"), default=sys.stdin, dest="in_bulk_filename")
 parser.add_argument("-i", help="override duplicate workflow match", action="store_true", dest="override_duplicates")
-parser.add_argument("-l", help="list status of crawls for Browsertrix Cloud", action="store_true", dest="in_status")
+parser.add_argument("-r", help="display release notes", action="store_true", dest="show_release_notes")
+parser.add_argument("-d", help="download all crawl config JSON files to a directory", metavar="DIRECTORY", dest="download_crawlconfigs")
 parser.add_argument("-u", help="username for Browsertrix Cloud", action="store", dest="in_username")
 parser.add_argument("-p", help="password for Browsertrix Cloud", action="store", dest="in_password")
 parser.add_argument("-h", help="hostname for Browsertrix Cloud", action="store", dest="in_hostname")
@@ -50,10 +62,7 @@ if len(input_args) == 1 and not input_args[0].startswith("-"):
 args = parser.parse_args(input_args)
 
 # handle verbose mode
-if args.verbose:
-    verbose = True
-else:
-    verbose = False
+verbose = args.verbose
     
 if args.override_duplicates:
     override_duplicates = True
@@ -62,8 +71,10 @@ else:
 
 # internal mode handling
 mode = 'none'
-if args.in_status:
-    mode = 'status'
+if args.show_release_notes:
+    mode = 'release-notes'
+elif args.download_crawlconfigs:
+    mode = 'download'
 elif args.in_fqdn:
     mode = 'create'
 elif args.in_bulk_filename:
@@ -133,6 +144,7 @@ def evaluate_environment():
         print('Either the file is missing or not readable')
 
 def write_post_json_file(destination, source, fqdn):
+    fqdn = fqdn.strip()
     with open(source, 'r') as file:
         data = file.read()
         data = data.replace(template_replace_seed_domain_txt, clean_url(fqdn))
@@ -140,28 +152,32 @@ def write_post_json_file(destination, source, fqdn):
     with open(destination, 'w') as file:
         file.write(data)
 
-def random_json_filename():
-    return str(uuid.uuid4()).split('-')[0] + '.json'
-
 def create_tmp_dir():
     global tmp_dir
     tmp_dir = str(tempfile.mkdtemp(prefix='tkrnctl_'))
-    
-def random_tmp_json_filepath():
-    if tmp_dir == None:
-        create_tmp_dir()
-    json_file = random_json_filename()
-    full_path = pathlib.Path(tmp_dir) / json_file
-    return full_path
 
 def clean_url(uri):
-    processed_uri = None
-    try:
-        processed_uri = uri.split('/')[2]
-    except:
-        processed_uri = uri
-    processed_uri = processed_uri.lower().rstrip()
+    uri = uri.strip()
+    uri_parts = uri.split('/')
+    processed_uri = uri_parts[2] if len(uri_parts) > 2 else uri
+    processed_uri = processed_uri.lower()
     return processed_uri
+
+def tmp_json_filepath(fqdn):
+    if tmp_dir is None:
+        create_tmp_dir()
+    filename = clean_url(fqdn)
+    filename = ''.join(
+        '_' if char in '<>:"/\\|?*' or ord(char) < 32 else char
+        for char in filename
+    ).strip(' .')
+    if not filename:
+        raise ValueError("URL cannot be used as a JSON filename")
+    return pathlib.Path(tmp_dir) / (filename + '.json')
+
+def verbose_log(message):
+    if verbose:
+        cprint(message, 'yellow')
 
 def btrix_authenticate():
     btrix_login_url = "{}://{}:{}/api/auth/jwt/login".format(btrix_protocol, btrix_hostname, btrix_port)
@@ -171,16 +187,22 @@ def btrix_authenticate():
     except requests.exceptions.RequestException:
         cprint("Warning: Unable to connect to Browsertrix Cloud. Please check the server address and try again.", 'yellow')
         return
+    verbose_log("Authentication returned HTTP {}".format(response.status_code))
     if response.status_code == 200:
         if response.json()['access_token']:
             global access_token
             access_token = response.json()['access_token']
+    else:
+        verbose_log("Browsertrix response: {}".format(response.text[:500]))
 
 def brix_workflow_post(json_file):   
     btrix_post_url = "{}://{}:{}/api/orgs/{}/crawlconfigs/".format(btrix_protocol, btrix_hostname, btrix_port, btrix_org_uuid)
     post_header = {'Content-Type': 'application/json', 'Authorization': "Bearer {}".format(access_token)}
-    with open(api_post_file, 'r') as file:
+    with open(json_file, 'r') as file:
         response = requests.post(btrix_post_url, data=file.read(), headers=post_header)
+        verbose_log("POST {} returned HTTP {}".format(btrix_post_url, response.status_code))
+        if response.status_code != 200:
+            verbose_log("Browsertrix response: {}".format(response.text[:500]))
         return response.status_code
 
 def btrix_worklow_get():
@@ -198,19 +220,80 @@ def btrix_check_existing_workflow(in_name):
     btrix_get_url = "{}://{}:{}/api/orgs/{}/crawlconfigs?name={}".format(btrix_protocol, btrix_hostname, btrix_port, btrix_org_uuid, in_name)
     post_header = {'Content-Type': 'application/json', 'Authorization': "Bearer {}".format(access_token)}
     response = requests.get(btrix_get_url, headers=post_header)
+    verbose_log("GET {} returned HTTP {}".format(btrix_get_url, response.status_code))
     if response.status_code == 200:
         data = json.loads(response.text)
         if (len(data['items']) > 0):
             match = True
             #print(response.text)
             #print(len(data['items']))  
+    verbose_log("Existing crawl config match: {}".format(match))
     return match
 
-def btrix_load_existing_workflows():
-    json_workflow_data = json.loads(btrix_worklow_get())
-    for key in json_workflow_data['items']:
-        if key['name']:
-            current_workflows.append(key['name'].lower().rstrip())
+def btrix_download_crawlconfigs(destination):
+    btrix_get_url = "{}://{}:{}/api/orgs/{}/crawlconfigs".format(
+        btrix_protocol, btrix_hostname, btrix_port, btrix_org_uuid)
+    get_header = {'Content-Type': 'application/json', 'Authorization': "Bearer {}".format(access_token)}
+    page_size = 1000
+    page = 1
+    downloaded_configs = []
+    filenames = set()
+
+    while True:
+        response = requests.get(
+            btrix_get_url,
+            headers=get_header,
+            params={'pageSize': page_size, 'page': page}
+        )
+        response.raise_for_status()
+        result = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get('items'), list):
+            raise ValueError("Crawl config list response is missing its items")
+        if type(result.get('total')) is not int or result['total'] < 0:
+            raise ValueError("Crawl config list response has an invalid total")
+        if type(result.get('pageSize')) is not int or result['pageSize'] <= 0:
+            raise ValueError("Crawl config list response is missing pagination details")
+
+        for item in result['items']:
+            if not isinstance(item, dict) or not item.get('id'):
+                raise ValueError("Crawl config list response contains an item without an id")
+            config_url = "{}/{}".format(btrix_get_url, quote(str(item['id']), safe=''))
+            config_response = requests.get(config_url, headers=get_header)
+            config_response.raise_for_status()
+            config = config_response.json()
+            if not isinstance(config, dict) or not isinstance(config.get('name'), str) or not config['name'].strip():
+                raise ValueError("Crawl config {} has no usable name".format(item['id']))
+
+            name = config['name'].strip()
+            safe_name = ''.join(
+                '_' if char in '<>:"/\\|?*' or ord(char) < 32 else char
+                for char in name
+            ).strip(' .')
+            if not safe_name:
+                raise ValueError("Crawl config name cannot be used as a filename")
+            filename = safe_name + '.json'
+            if filename.casefold() in filenames:
+                raise ValueError("Multiple crawl configs resolve to the filename {}".format(filename))
+            filenames.add(filename.casefold())
+            downloaded_configs.append((filename, config))
+
+        if page * result['pageSize'] >= result['total']:
+            break
+        if not result['items']:
+            raise ValueError("Crawl config list pagination ended before all configs were returned")
+        page += 1
+
+    destination_path = pathlib.Path(destination)
+    destination_path.mkdir(parents=True, exist_ok=True)
+    for filename, config in downloaded_configs:
+        output_path = destination_path / filename
+        if output_path.is_dir():
+            raise ValueError("Cannot write crawl config over directory {}".format(output_path))
+        with output_path.open('w', encoding='utf-8') as output_file:
+            json.dump(config, output_file, indent=2)
+            output_file.write('\n')
+
+    return len(downloaded_configs)
 
 def obscure_password(password):
     hpw = password[:3]
@@ -227,6 +310,7 @@ def print_header():
     cprint("  Browstrix Password   : {}".format(obscure_password(btrix_password)), 'white')
     cprint("  Browstrix Org UUID   : {}".format(btrix_org_uuid), 'white')
     cprint("  Template File        : {}".format(template_file), 'white')
+    cprint("")
 
 # once the workflow is determined, lets do the work
 match mode:
@@ -235,21 +319,21 @@ match mode:
         print_header()
         btrix_authenticate()      
         if access_token != None:
-            btrix_load_existing_workflows()
             cleaned_url = clean_url(args.in_fqdn)
-            verbose and cprint("Cleaned URL: {}".format(cleaned_url), 'grey')
+            verbose_log("Cleaned URL: {}".format(cleaned_url))
             if (not (btrix_check_existing_workflow(cleaned_url))):
-                api_post_file = random_tmp_json_filepath()
-                verbose and cprint("API JSON Filepath: {}".format(api_post_file), 'grey')
-                if api_post_file != None:    
-                    write_post_json_file(api_post_file,template_file,args.in_fqdn)
-                    response = brix_workflow_post(api_post_file)
-                    if response == 200:
-                        cprint("Success creating workflow: {}".format(cleaned_url), 'green')
-                    else:
-                        cprint("Failed creating workflow: {}".format(cleaned_url), 'red')
+                api_post_file = tmp_json_filepath(args.in_fqdn)
+                verbose_log("API JSON Filepath: {}".format(api_post_file))
+                write_post_json_file(api_post_file,template_file,args.in_fqdn)
+                response = brix_workflow_post(api_post_file)
+                if response == 200:
+                    cprint("Success creating workflow: {}".format(cleaned_url), 'green')
+                else:
+                    cprint("Failed creating workflow: {}".format(cleaned_url), 'red')
             else:
                 cprint("Found existing workflow (not creating): {}".format(cleaned_url), 'red')
+        else:
+            cprint("Failed to authenticate with Browsertrix Cloud", 'red')
     case "bulkcreate":
         evaluate_environment()
         print_header()
@@ -257,32 +341,53 @@ match mode:
             with open(args.in_bulk_filename.name, 'r') as fp:
                 btrix_authenticate()               
                 if access_token != None:
-                    btrix_load_existing_workflows()
                     for line in fp:
-                        cleaned_url = clean_url(line)
-                        verbose and cprint("Cleaned URL: {}".format(cleaned_url), 'grey')
+                        fqdn = line.strip()
+                        if not fqdn:
+                            verbose_log("Skipping blank input line")
+                            continue
+                        cleaned_url = clean_url(fqdn)
+                        verbose_log("Cleaned URL: {}".format(cleaned_url))
                         if (not (btrix_check_existing_workflow(cleaned_url))):
-                            api_post_file = random_tmp_json_filepath()
-                            verbose and cprint("API JSON Filepath: {}".format(api_post_file), 'grey')
-                            if api_post_file != None:    
-                                write_post_json_file(api_post_file,template_file,line)
-                                response = brix_workflow_post(api_post_file)
-                                if response == 200:
-                                    cprint("Success creating workflow: {}".format(cleaned_url), 'green')
-                                else:
-                                    cprint("Failed creating workflow: {}".format(cleaned_url), 'red')
+                            api_post_file = tmp_json_filepath(fqdn)
+                            verbose_log("API JSON Filepath: {}".format(api_post_file))
+                            write_post_json_file(api_post_file,template_file,fqdn)
+                            response = brix_workflow_post(api_post_file)
+                            if response == 200:
+                                cprint("Success creating workflow: {}".format(cleaned_url), 'green')
+                            else:
+                                cprint("Failed creating workflow: {}".format(cleaned_url), 'red')
                         else:
                             cprint("Found existing workflow (not creating): {}".format(cleaned_url), 'red')
+                else:
+                    cprint("Failed to authenticate with Browsertrix Cloud", 'red')
         except FileNotFoundError:
             cprint("Failed opening file: {}".format(args.in_bulk_filename.name), 'red')
-    case "status":
+    case "download":
         evaluate_environment()
+        if None in (btrix_username, btrix_password, btrix_org_uuid):
+            cprint("Missing Browsertrix credentials or organization ID", 'red')
+            sys.exit(1)
         print_header()
         btrix_authenticate()
-        
-        #if access_token != None:    
-            #btrix_load_existing_workflows()
-            #parsed = json.loads(btrix_worklow_get())  
-            #print(json.dumps(parsed, indent=2))
+        if access_token is None:
+            cprint("Failed to authenticate with Browsertrix Cloud", 'red')
+            sys.exit(1)
+        try:
+            count = btrix_download_crawlconfigs(args.download_crawlconfigs)
+            cprint("Downloaded {} crawl config(s) to {}".format(count, args.download_crawlconfigs), 'green')
+        except (requests.exceptions.RequestException, ValueError, OSError) as error:
+            cprint("Failed downloading crawl configs: {}".format(error), 'red')
+            sys.exit(1)
+    case "release-notes":
+        print("tkrnctl release notes")
+        print("")
+        print(" + Feature add, - Feature removal, * Bug fix")
+        for release_version, entries in release_notes.items():
+            print("\n{}".format(release_version))
+            for entry in entries:
+                print("  {}".format(entry))
     case _:
         parser.print_help()
+
+cprint("")
